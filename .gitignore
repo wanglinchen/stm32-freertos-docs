@@ -1,0 +1,11 @@
+# 办公软件临时文件
+~$*
+*.tmp
+*.bak
+*.swp
+*~
+
+# 系统文件
+.DS_Store
+Thumbs.db
+desktop.ini
