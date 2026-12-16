@@ -117,6 +117,8 @@ stateDiagram-v2
     RuntimeFault --> RuntimeFault: 红灯 1 Hz 闪烁
 ```
 
+![指示灯状态机 v1.3（深色底）](assets/led-states-v1.3.svg)
+
 ## 5. 参数要求
 
 | 参数 | 符号（实现中） | 取值 | 允许偏差 |
