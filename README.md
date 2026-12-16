@@ -11,7 +11,12 @@ STM32F429 + FreeRTOS 双镜像工程的**共享文档**仓库：boot 与 runtime
 | `architecture/` | 双镜像划分、启动流程、内存/Flash 分区图 |
 | `protocol/` | boot 与 runtime 之间的通信协议、升级包格式 |
 | `hardware/` | 原理图说明、引脚分配、外设接线（datasheet 见 `boot/docs/datasheet/`） |
+| `requirements/` | 需求文档（编号、验收标准、待确认项） |
 | `reviews/` | 设计评审、问题记录、测试报告 |
+
+现有文档：
+
+- `requirements/led-indicator.md` — REQ-LED-001 指示灯行为需求
 
 目录按需新建，空目录记得放 `.gitkeep`。
 
