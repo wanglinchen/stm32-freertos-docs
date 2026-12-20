@@ -4,21 +4,31 @@ STM32F429 + FreeRTOS 双镜像工程的**共享文档**仓库：boot 与 runtime
 
 固件源码不在本仓库，见同工作区的 `boot/` 与 `runtime/`。
 
-## 建议目录
+## 目录
 
 | 目录 | 放什么 |
 | --- | --- |
-| `architecture/` | 双镜像划分、启动流程、内存/Flash 分区图 |
-| `protocol/` | boot 与 runtime 之间的通信协议、升级包格式 |
-| `hardware/` | 原理图说明、引脚分配、外设接线（datasheet 见 `boot/docs/datasheet/`） |
-| `requirements/` | 需求文档（编号、验收标准、待确认项） |
-| `reviews/` | 设计评审、问题记录、测试报告 |
+| `arch/` | 本目录：双镜像划分、启动流程、分层模型、runtime 的 OS 接入（原计划的 `architecture/`） |
+| `tmp/` | 临时草稿与待整理的记录 |
 
-现有文档：
+不属于本仓库的：
+- 需求文档在 `boot/docs/reqs/`（bootloader 的灯语、启动安全、A/B 升级），runtime 侧需求放 `runtime/docs/`；
+- 原理图、datasheet、pinmap 在 `runtime/docs/hardware/`；
+- bootloader 的实现说明在 `boot/docs/bootloader/`，能力矩阵在 `boot/docs/roadmap/`。
 
-- `requirements/led-indicator.md` — REQ-LED-001 指示灯行为需求
+## 现有文档
 
-目录按需新建，空目录记得放 `.gitkeep`。
+- `arch/README.md` — 架构总览与阅读顺序
+- `arch/01-partition-and-image.md` — Flash 分区与镜像格式
+- `arch/02-boot-sequence.md` — 启动时序、跳转清理、失败分支
+- `arch/03-layer-model.md` — 分层模型（osl 是所有层共用的底座）
+- `arch/04-runtime-os.md` — FreeRTOS 接入与任务划分
+
+需求（"应该怎样"）在 `boot/docs/reqs/`：
+
+- `led-indicator.md` — REQ-LED-001 指示灯与蜂鸣提示行为
+- `boot-safety.md` — REQ-SAFE-001 启动安全与可靠性
+- `ota-upgrade.md` — REQ-OTA-001 A/B 双槽与串口升级
 
 ## 工作区拉取
 

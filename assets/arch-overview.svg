@@ -1,0 +1,171 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="960" viewBox="0 0 1240 960">
+  <defs>
+    <style>
+      text { font-family: "Microsoft YaHei", "Consolas", sans-serif; fill: #c9d1d9; }
+      .t  { font-size: 26px; font-weight: bold; fill: #f0f6fc; }
+      .st { font-size: 14px; fill: #8b949e; }
+      .h  { font-size: 15px; font-weight: bold; fill: #58a6ff; }
+      .b  { font-size: 13px; }
+      .s  { font-size: 11.5px; fill: #8b949e; }
+      .m  { font-size: 12px; font-family: "Consolas", monospace; fill: #c9d1d9; }
+      .ms { font-size: 11px; font-family: "Consolas", monospace; fill: #8b949e; }
+      .w  { font-size: 12px; fill: #f0f6fc; font-weight: bold; }
+      .card { fill: #161b22; stroke: #30363d; stroke-width: 1; }
+      .box  { fill: #0d1117; stroke: #30363d; stroke-width: 1; }
+    </style>
+  </defs>
+
+  <rect width="1240" height="960" fill="#0d1117"/>
+
+  <text class="t" x="32" y="46">stm32f429 双镜像架构</text>
+  <text class="st" x="32" y="72">boot v1.6（32 KB 运行区 + 32 KB 暂存区，A/B 双槽，串口 + SD 卡两条升级通道）· runtime 跑在 FreeRTOS 上 · 深色底 = 当前实现</text>
+
+  <!-- ============ 1. Flash 分区 ============ -->
+  <rect class="card" x="28" y="96" width="356" height="560" rx="8"/>
+  <text class="h" x="48" y="124">① Flash 1 MB 分区</text>
+  <text class="s" x="48" y="144">扇区边界即擦除单位，区域首尾相接无空洞</text>
+
+  <!-- 竖条 -->
+  <rect x="56" y="164" width="96" height="46" fill="#1f3a5f" stroke="#58a6ff"/>
+  <text class="w" x="70" y="185">boot</text>
+  <text class="ms" x="70" y="201">32 KB S0-1</text>
+  <rect x="56" y="210" width="96" height="46" fill="#173049" stroke="#388bfd" stroke-dasharray="4 3"/>
+  <text class="w" x="70" y="231">stage</text>
+  <text class="ms" x="70" y="247">32 KB S2-3</text>
+  <rect x="56" y="256" width="96" height="150" fill="#1a3326" stroke="#3fb950"/>
+  <text class="w" x="70" y="278">Slot A</text>
+  <text class="ms" x="70" y="294">448 KB</text>
+  <rect x="56" y="406" width="96" height="160" fill="#1f3326" stroke="#2ea043"/>
+  <text class="w" x="70" y="428">Slot B</text>
+  <text class="ms" x="70" y="444">512 KB</text>
+
+  <!-- 标注 -->
+  <text class="ms" x="166" y="184">0x08000000 运行区</text>
+  <text class="s"  x="166" y="200">boot.bin 烧这里、从这里执行</text>
+  <text class="ms" x="166" y="230">0x08008000 暂存区</text>
+  <text class="s"  x="166" y="246">收新 boot 包，不执行</text>
+  <text class="ms" x="166" y="278">0x08010000</text>
+  <text class="s"  x="166" y="294">payload 0x08010080</text>
+  <text class="ms" x="166" y="428">0x08080000</text>
+  <text class="s"  x="166" y="444">payload 0x08080080</text>
+
+  <!-- 区域说明 -->
+  <text class="s" x="48" y="566">· boot 拆两段只为自更新：擦 S0 时 CPU 正在 S0 取指。</text>
+  <text class="s" x="48" y="584">· A 448 KB / B 512 KB 非对称是扇区结构决定的（S4 只 64 KB）。</text>
+  <text class="s" x="48" y="602">· 槽内前 128 B 是镜像头，payload 天然 128 B 对齐 → 直接 VTOR。</text>
+  <text class="s" x="48" y="620">· 槽镜像不可互换：两槽链接基址不同，绝对地址遍布全镜像。</text>
+  <text class="s" x="48" y="638">· SD 卡整包固定在 LBA 2048，按块读，不解文件系统。</text>
+
+  <!-- ============ 2. boot 启动时序 ============ -->
+  <rect class="card" x="404" y="96" width="404" height="560" rx="8"/>
+  <text class="h" x="424" y="124">② boot 启动时序</text>
+  <text class="s" x="424" y="144">每步都有明确的“失败就往哪走”</text>
+
+  <g>
+    <rect class="box" x="424" y="162" width="364" height="34" rx="4"/>
+    <text class="b" x="436" y="184">bsl_board_init · HSI 16 MHz · PVD 2.7 V 闸门</text>
+    <text class="ms" x="770" y="184">1</text>
+  </g>
+  <g>
+    <rect class="box" x="424" y="204" width="364" height="34" rx="4"/>
+    <text class="b" x="436" y="226">报现场：reset cause / pvd / last panic</text>
+    <text class="ms" x="770" y="226">2</text>
+  </g>
+  <g>
+    <rect class="box" x="424" y="246" width="364" height="46" rx="4" stroke="#d29922"/>
+    <text class="b" x="436" y="266" fill="#d29922">fml_bootota_boot_guard()   ← 必须排在最前</text>
+    <text class="s" x="436" y="284">pending 有效 → RAM 拷贝器搬 S2-3 → S0-1，不再返回</text>
+  </g>
+  <g>
+    <rect class="box" x="424" y="300" width="364" height="52" rx="4"/>
+    <text class="b" x="436" y="320">400 ms 窗口：Y = app 包 · B = boot 包</text>
+    <text class="b" x="436" y="340" fill="#d29922">KEY1 按住 → SD 卡升级（卡上 LBA 2048）</text>
+    <text class="ms" x="770" y="320">4</text>
+  </g>
+  <g>
+    <rect class="box" x="424" y="360" width="364" height="34" rx="4"/>
+    <text class="b" x="436" y="382">meta 双副本（0x00/0x80）· floor 下限（0xC0）</text>
+    <text class="ms" x="770" y="382">5</text>
+  </g>
+  <g>
+    <rect class="box" x="424" y="402" width="364" height="58" rx="4" stroke="#58a6ff"/>
+    <text class="b" x="436" y="422">两槽校验：magic → hdr_ver → size → MSP</text>
+    <text class="b" x="436" y="438">→ Reset 范围 → CRC32 → 验签 → floor</text>
+    <text class="s" x="436" y="454">任一项不过 → 该槽无效（不消耗 btry）</text>
+  </g>
+  <g>
+    <rect class="box" x="424" y="468" width="364" height="48" rx="4"/>
+    <text class="b" x="436" y="488">选槽 · btry+1 先落盘再跳</text>
+    <text class="s" x="436" y="506">btry ≥ 3 且另一槽可用 → 回滚；两槽皆坏 → 恢复模式</text>
+  </g>
+  <g>
+    <rect class="box" x="424" y="524" width="364" height="40" rx="4" stroke="#3fb950"/>
+    <text class="b" x="436" y="549" fill="#3fb950">fml_jump_to_image() ：关中断 · 清 NVIC · 设 VTOR · bx</text>
+  </g>
+  <g>
+    <rect class="box" x="424" y="572" width="364" height="46" rx="4" stroke="#f85149"/>
+    <text class="b" x="436" y="592" fill="#f85149">恢复模式：红灯常亮 + 蜂鸣 1 声/秒 + 串口命令行</text>
+    <text class="ms" x="436" y="610">info floor n sig slot sd sdupdate bootup upgrade clear</text>
+  </g>
+  <text class="s" x="424" y="636">“校验不过”不算事故：另一槽可用就继续跑。</text>
+  <text class="s" x="424" y="652">只有“两槽都不可用”才进恢复模式（不自动复位）。</text>
+
+  <!-- ============ 3. runtime 分层 ============ -->
+  <rect class="card" x="840" y="96" width="372" height="560" rx="8"/>
+  <text class="h" x="860" y="124">③ runtime 分层 + 两个底座</text>
+  <text class="s" x="860" y="144">竖梯只向下；底座任何层都能调</text>
+
+  <rect class="box" x="860" y="162" width="332" height="56" rx="6" stroke="#58a6ff"/>
+  <text class="b" x="874" y="184" fill="#58a6ff">apl</text>
+  <text class="s" x="874" y="202">app_main · app_fault · app_panic（panic 钩子强实现）</text>
+
+  <rect class="box" x="860" y="226" width="332" height="44" rx="6"/>
+  <text class="b" x="874" y="248" fill="#c9d1d9">fml</text>
+  <text class="s" x="874" y="264">镜像自校验 / 与 boot 的协议（预留）</text>
+
+  <rect class="box" x="860" y="278" width="332" height="56" rx="6"/>
+  <text class="b" x="874" y="300">bsl</text>
+  <text class="s" x="874" y="318">board · led · uart · i2c · ota(清 btry) · panic(写 0xE0)</text>
+
+  <rect class="box" x="860" y="350" width="332" height="86" rx="6" stroke="#3fb950" stroke-dasharray="5 3"/>
+  <text class="b" x="874" y="372" fill="#3fb950">公共底座（不在竖梯上）</text>
+  <text class="b" x="874" y="394">osl</text>
+  <text class="s" x="874" y="410">core 任务/临界区/时基 · panic（弱钩子）· vendor FreeRTOS</text>
+  <text class="b" x="874" y="430">hal</text>
+
+  <rect class="box" x="860" y="444" width="332" height="60" rx="6" stroke="#3fb950" stroke-dasharray="5 3"/>
+  <text class="s" x="874" y="464">hal：arch(CMSIS) · chip(寄存器/启动) · periph(ST HAL + hal_log)</text>
+  <text class="s" x="874" y="484">osl 只向 hal 借 hal_log.h：日志阈值全工程一份</text>
+
+  <text class="s" x="860" y="528">调用方向：apl → fml → bsl 逐级向下，下层不知道上层；</text>
+  <text class="s" x="860" y="546">osl / hal 是底座，三层的任何一层都可直接调用。</text>
+  <text class="s" x="860" y="568">osl 出现 bsl_ / fml_ / app_ 就是缺陷——它必须能单独编译。</text>
+  <text class="s" x="860" y="592" fill="#d29922">boot 侧没有 osl：时基走 bsl_time，日志走 bsl_uart。</text>
+
+  <!-- ============ 4. 硬约束 ============ -->
+  <rect class="card" x="28" y="676" width="1184" height="252" rx="8"/>
+  <text class="h" x="48" y="704">④ 五条贯穿全系统的硬约束（都是踩过的坑）</text>
+
+  <text class="b" x="48" y="734" fill="#c9d1d9">1 · 向量表对齐</text>
+  <text class="s" x="48" y="752">VTOR 低 7 位必须为 0 → app 区前 128 B 让给镜像头，payload 起点天然对齐。</text>
+
+  <text class="b" x="48" y="782" fill="#c9d1d9">2 · 浮点 ABI 一致</text>
+  <text class="s" x="48" y="800">全工程 -mfpu=fpv4-sp-d16 -mfloat-abi=hard；与软浮点混链 → 第一次任务切换进 UsageFault。</text>
+
+  <text class="b" x="48" y="830" fill="#c9d1d9">3 · 竖梯只向下依赖</text>
+  <text class="s" x="48" y="848">apl → fml → bsl；osl / hal 是公共底座，不占梯子上的格子，且不反向依赖业务层。</text>
+
+  <text class="b" x="48" y="878" fill="#c9d1d9">4 · 命名一次前缀</text>
+  <text class="s" x="48" y="896">bsl_led_set()，不是 bsl_board_led_set()；跨层内部结构用不透明句柄。</text>
+
+  <text class="b" x="640" y="734" fill="#c9d1d9">5 · 自更新搬运代码必须住 SRAM</text>
+  <text class="s" x="640" y="752">擦 S0 时 CPU 正在从 S0 取指 → .ramfunc（&gt;RAM AT&gt; FLASH，启动拷入），</text>
+  <text class="s" x="640" y="770">只用寄存器与立即数，不调用任何 Flash 函数。放 .data 会编译失败。</text>
+
+  <text class="b" x="640" y="806" fill="#c9d1d9">对应的四条 EEPROM 记录（AT24C02 256 B 已排满）</text>
+  <text class="ms" x="640" y="826">0x00 / 0x80  meta 双副本 12 B（magic seq slot btry crc16）</text>
+  <text class="ms" x="640" y="844">0xC0        floor 下限 12 B（magic 'FLOR' ver_min crc16）</text>
+  <text class="ms" x="640" y="862">0xD0        boot pending 8 B（magic 'PEND' ver crc16）</text>
+  <text class="ms" x="640" y="880">0xE0        panic 现场 32 B（kind pc lr cfsr hfsr crc16）</text>
+  <text class="s" x="640" y="904">boot/tools/check_parity.py 守：区域不重叠 · CRC 跨度 ≤ 记录长度 · 分区首尾相接 · 镜像头对齐。</text>
+</svg>
