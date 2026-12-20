@@ -9,3 +9,6 @@
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# 临时草稿（约定统一放 out/tmp）
+tmp/
