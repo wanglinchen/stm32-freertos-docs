@@ -148,7 +148,8 @@ boot 在跳转前对目标镜像做七项检查（`fml_image_check()` / `fml_ima
 
 | 产物 | 生成者 | 烧到哪 |
 | --- | --- | --- |
-| `jumper/build/jumper.bin` | `boot/jumper/build.ps1 -Real` | `0x08000000`（S0，跳板） |
+| `jumper/build/jumper.bin` | `boot/jumper/build.ps1 -Real` | `0x08000000`（S0，跳板，首 8 字节是向量表） |
+| `jumper/build/jumper-ram.bin` | `boot/jumper/build.ps1`（不带 `-Real`） | **不烧 Flash**：`proto.ps1` 灌进 SRAM 调试用 |
 | `boot/build/boot-a.bin` / `boot-b.bin` | `boot/scripts/build.ps1`（`-Slot a\|b\|both`） | 不直接烧：它们是两份副本的 payload |
 | `boot/build/boot_update_a.bin` / `_b.bin` | `boot/scripts/pack.ps1 -Target boot -Slot a\|b` | `0x08004000` / `0x08010000`（整包，含头），或走 `ota-send.ps1 -Target boot -Slot a\|b` |
 | `runtime.bin` | `runtime/scripts/build.ps1`（`-Slot a`，链接在 `0x08020080`） | 作为 payload 打进 A 槽包 |
@@ -160,7 +161,9 @@ boot 在跳转前对目标镜像做七项检查（`fml_image_check()` / `fml_ima
 
 `flash.ps1 -Mode boot` 已废弃并会直接报错：`boot.bin` 现在链接在 `0x08004080`，
 烧到 `0x08000000` 会整体错位 128 B。要烧副本用 `-Mode boota|bootb`（整包），
-要换布局用 `-Mode migrate`（先写副本 A、再写跳板，**不 mass_erase、不动 app 槽**）。
+要换布局用 `-Mode migrate`（顺序 **副本 B → 跳板 → 副本 A**，**不 mass_erase、不动 app 槽**）。
+这个顺序是为了让迁移本身掉电安全：S4 在旧布局里空闲，先写它无害；写跳板时 S4 里已有整份 B，
+跳板必然选它；最后写 A，半途掉电还能退回 B。所以这一步要求 A、B 两份 boot 包都在。
 
 **不要把 `runtime.bin` 直接烧到 `0x08020000`**：那里缺 128 B 头，boot 校验判为无效，且 payload 未 128 对齐。
 也**不要把 A 槽镜像烧进 B 槽**（同理不要把副本 A 的包写进副本 B）：基址不同，绝对地址全错，跳过去立刻 HardFault。
