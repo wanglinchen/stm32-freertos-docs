@@ -22,7 +22,7 @@ bootloader 永远在 `0x08000000` 原地执行（v1.5 起支持"先收包到 S4�
 
 | 维度 | boot 镜像 | runtime 镜像 |
 | --- | --- | --- |
-| 运行地址 | `0x08000000`（32 KB 运行区 S0-S3 + 32 KB 暂存区 S4） | A 槽 `0x08020080`（384 KB）/ B 槽 `0x08080080`（512 KB） |
+| 运行地址 | `0x08000000`（64 KB 运行区 S0-S3 + 64 KB 暂存区 S4） | A 槽 `0x08020080`（384 KB）/ B 槽 `0x08080080`（512 KB） |
 | 时钟 | HSI 16 MHz，不切 SYSCLK；SD 通道另开 PLL 只为 SDIO 出 48 MHz（`bsl_board_pll48_init()`，不依赖晶振） | `SystemCoreClock`（`SystemInit` 配置，FreeRTOS 按它算 tick） |
 | 底层依赖 | 自写寄存器头 `stm32f4_regs.h`，不用 ST HAL | ST HAL + CMSIS（`hal/`）+ FreeRTOS 内核（`osl/vendor`） |
 | 分层 | `apl → fml → bsl`（无 `osl`） | `apl → fml → bsl`；`osl`、`hal` 是**公共底座**，任何层都可调用 |
