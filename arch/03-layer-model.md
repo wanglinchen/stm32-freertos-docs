@@ -47,7 +47,8 @@ boot/
 ├── fml/                       功能：镜像语义
 │   ├── fml_image.c/h          boot/A/B 区域表、128 B 头（hdr v2）、八项校验（含验签）、流式 CRC32、失败原因翻译
 │   ├── fml_meta.c/h           元数据双副本（magic/seq/slot/btry + CRC16），含 clear
-│   ├── fml_ota.c/h            YMODEM-1K 收**整包**：目标抽象（槽或暂存区）→ 原样写 → 整体校验
+│   ├── fml_ymodem.c/h         YMODEM 传输层 + 块层：链路选择（串口/USB）、带超时读写、flush、CRC16、块收发与抗错位
+│   ├── fml_ota.c/h            YMODEM 会话层：块 0 解析 → 擦目标 → 逐块写 → EOT → 整体校验（槽或暂存区）
 │   ├── fml_sdupdate.c/h       SD 卡通道：文件（FAT32 8.3 名）或 LBA 2048 裸块 → 槽 / 暂存区；先擦后写，校验复用 `fml_image_check_vec`
 │   ├── fml_floor.c/h          防降级下限（EEPROM 0xC0，12 B）
 │   ├── fml_bootota.c/h        boot 自更新：pending 记录（0xD0）、暂存区校验、启动闸门、RAM 拷贝器
@@ -56,7 +57,7 @@ boot/
 │   ├── fml_sign_key.h         密钥唯一来源 `k_fml_sign_key[32]`（打包脚本也读它）
 │   ├── fml_panic.c/h          EEPROM 0xE0 的 32 B 崩溃记录（kind/pc/lr/cfsr/hfsr + CRC16）
 │   └── fml_jump.c/h           关中断/停 SysTick/清 NVIC/设 VTOR/msr msp+bx
-└── project/                   链接脚本（32 K + `.ramfunc`）+ 启动文件（拷贝 `.ramfunc`）
+└── project/                   链接脚本（64 K 运行区 + `.ramfunc`）+ 启动文件（拷贝 `.ramfunc`）
 ```
 
 boot 刻意不用 ST HAL、不配 PLL：它必须在任何东西出问题时都能跑起来，依赖越少越好。
