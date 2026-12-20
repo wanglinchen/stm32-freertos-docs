@@ -3,36 +3,51 @@
 STM32F429IGT6：**1 MB Flash**（`0x08000000`–`0x080FFFFF`，12 个扇区）+ **128 KB SRAM**（`0x20000000`–`0x2001FFFF`，SRAM1 112 KB + SRAM2 16 KB）。
 CCM 64 KB 不用：它挂在 D 总线上，DMA 访问不到，当前没有需要它的场景。
 
-> **这是当前实现（v1.11）**。另有一份未实施的提案：把"运行区 64 KB + 暂存区 64 KB"重切为
-> "跳板 16 KB + boot 副本 A 48 KB + boot 副本 B 64 KB"，总量不变，让 boot 自身升级也能掉电自恢复——
-> 见 `boot/docs/design/boot-recovery.md`。下面的表格描述的是现状，不要拿提案去对照代码。
+> **这是当前实现（v1.12）**：跳板 16 KB + boot 副本 A 48 KB + boot 副本 B 64 KB，两份副本都原地执行，
+> boot 自身升级也做到掉电自恢复。设计推导见 `boot/docs/design/boot-recovery.md`；
+> **板上固件可能仍是 v1.11**（旧布局），迁移命令 `boot/scripts/flash.ps1 -Mode migrate`。
 
 ## 1. Flash 分区
 
 | 区域 | 起始 | 结束 | 大小 | 扇区 | 写法 |
 | --- | --- | --- | --- | --- | --- |
-| boot 运行区 | `0x08000000` | `0x0800FFFF` | 64 KB | 0–3（4×16 KB） | boot.bin 烧到这里并从这里执行 |
-| boot 暂存区 | `0x08010000` | `0x0801FFFF` | 64 KB | 4（64 KB） | boot 自更新的收包区，不执行 |
+| 跳板 | `0x08000000` | `0x08003FFF` | 16 KB | 0（16 KB） | `boot/jumper` 的镜像；**永远不擦**，量产用 `protect.ps1 -Action jumper` 锁死 |
+| boot 副本 A | `0x08004000` | `0x0800FFFF` | 48 KB | 1–3（3×16 KB） | 前 128 B 是镜像头，payload 从 `0x08004080` 起 |
+| boot 副本 B | `0x08010000` | `0x0801FFFF` | 64 KB | 4（64 KB） | 前 128 B 是镜像头，payload 从 `0x08010080` 起 |
 | Slot A | `0x08020000` | `0x0807FFFF` | 384 KB | 5–7（3×128 KB） | 前 128 B 是镜像头，payload 从 `0x08020080` 起 |
 | Slot B | `0x08080000` | `0x080FFFFF` | 512 KB | 8–11（4×128 KB） | 前 128 B 是镜像头，payload 从 `0x08080080` 起 |
 
-两个槽非对称是 S4 让给 boot 暂存区造成的（A 只剩 3 个 128 KB 扇区，B 有 4 个）。
-**app 升级不需要 staging 区**：接收时直接写非生效槽，写坏也不影响正在跑的镜像。
-**boot 自更新必须有暂存区**：擦 S0 时 CPU 正在从 S0 取指，所以只能"先落 S4、下次启动再搬"；
-四个区域首尾相接（run+run_sz==stage、stage+stg_sz==A、A+a_sz==B），由 `boot/tools/check_parity.py` 断言。
-两槽之间**没有 padding**，唯一的"错位"是各槽开头那 128 B 头。**扇区边界是擦除的物理单位**。
+**为什么需要跳板**：擦 S1 时 CPU 正在从 S1 取指，所以"擦掉自己"这一步必须由**不在被擦区间里**的代码来做。
+跳板就是这 16 KB：复位后读 EEPROM 的 boot 槽记录，选一份可跑的副本跳过去，全程不写 Flash（除了 `btry` +1）。
+副本 A/B **原地执行、互不搬运**——一次升级只擦另一份，写到一半掉电，正在跑的这份字节都没动。
 
-单一真相：`boot/fml/fml_image.h` 的 `FML_BOOT_RUN_*` / `FML_BOOT_STAGE_*` / `FML_SLOT_*` 与 `fml_slot_t` 槽表（含扇区区间）；链接脚本的 `ORIGIN(FLASH)` 必须与之对齐：
+**为什么是 48 + 64 而不是 32 + 80**：S0–S3 是四个 16 KB 扇区、S4 是单个 64 KB 扇区，
+128 KB 总量只能切出"16 / 48 / 64"这一种组合。S3 紧邻 A 槽，副本 A 只能占 3 个 16 KB 扇区。
+
+两个槽非对称是历史上"S4 让给 boot 区"造成的（A 只剩 3 个 128 KB 扇区，B 有 4 个），本版沿用。
+**app 升级不需要额外暂存区**：接收时直接写非生效槽，写坏也不影响正在跑的镜像。
+五段首尾相接（jumper+16K==bootA、bootA+48K==bootB、bootB+64K==A、A+a_sz==B），
+由 `boot/tools/check_parity.py` 断言。
+两槽之间**没有 padding**，唯一的"错位"是各槽 / 各副本开头那 128 B 头。**扇区边界是擦除的物理单位**。
+
+单一真相：`boot/fml/fml_image.h` 的 `FML_JUMPER_*` / `FML_BOOT_A_*` / `FML_BOOT_B_*` / `FML_SLOT_*`
+与 `fml_boot_copy_get()`（副本表）、`fml_slot_t` 槽表（含扇区区间）；链接脚本的 `ORIGIN(FLASH)` 必须与之对齐，
+`check_parity.py` 会把两侧都解析出来比对：
 
 | 链接脚本 | ORIGIN | LENGTH |
 | --- | --- | --- |
-| `boot/project/stm32f429_boot.ld` | `0x08000000` | 64K（运行区，暂存区不参与链接） |
+| `boot/jumper/stm32f429_jumper.ld` | `0x08000000` | `16K` |
+| `boot/project/stm32f429_boot.ld`（副本 A） | `0x08004080` | `48K - 128` |
+| `boot/project/stm32f429_boot_b.ld`（副本 B） | `0x08010080` | `64K - 128` |
 | `runtime/project/stm32f429_runtime.ld`（`-Slot a`） | `0x08020080` | `0x6FF80`（384 KB − 128 B） |
 | `runtime/project/stm32f429_runtime.ld`（`-Slot b`） | `0x08080080` | `0x7FF80`（512 KB − 128 B） |
 
-boot 的链接脚本额外有两个段：`.ramfunc`（`>RAM AT> FLASH`，启动时由 `startup_stm32f429xx.s`
-拷到 SRAM）与它配套的 `_sramfunc/_eramfunc/_siramfunc` 符号。boot 自更新的搬运函数必须住在这里——
-它要擦掉自己所在的 Flash。**不能用 `section(".data")`**：实测会触发
+**两份 boot 镜像的内容不同**：向量表、字面池、函数指针全是绝对地址，
+链接基址差 `0xC000` 就不可能共用一份 bin。`build.ps1` 默认把源码按两个基址各链一遍，
+产出 `boot-a.bin` / `boot-b.bin`（当前各 29156 B，与 v1.11 的 28920 B 相比只多 236 B）。
+
+boot 的 ld 里 `.ramfunc`（`>RAM AT> FLASH`）段仍保留，但 **v1.12 起没有函数住在这里**——
+搬运器不存在了，空段不影响链接与产物。**不要用 `section(".data")`** 代替它：实测会触发
 `dwarf line number information for .data ignored` + `.LVU* undefined symbol` 编译失败。
 
 runtime 的 `ld` 用 `--defsym=__slot_origin/__slot_len` 传参，未传时退回 A 槽；代码里不再写死
@@ -86,12 +101,17 @@ CRC 实现两侧必须一致：`boot/tools/mkupdate.py` 用 Python `zlib.crc32`�
 
 | 投递 | 落点 | 谁负责写 |
 | --- | --- | --- |
-| 串口 YMODEM | 目标槽 / 暂存区起始 | boot 的 `fml_ota.c`（收一块写一块） |
-| SD 卡 | 卡根目录 `RUNTIME.BIN`/`BOOT.BIN`（FAT32）或 LBA 2048 起 → 目标槽 / 暂存区 | 文件模式直接拷包；裸块模式用 `boot/scripts/sdcard.ps1` 写卡；`fml_sdupdate.c` 统一落盘 |
-| 调试口 | 目标槽起始 | `flash.ps1`（OpenOCD `program`） |
+| 串口 YMODEM | 目标槽 / 非活动副本起始（整包，含 128 B 头） | boot 的 `fml_ota.c`（收一块写一块）；**仅调试/救急** |
+| SD 卡 | 卡根目录 `RUNTIME.BIN`/`BOOT.BIN`（FAT32）或 LBA 1024 起 → 目标槽 / 非活动副本 | 文件模式直接拷包；裸块模式用 `boot/scripts/sdcard.ps1` 写卡；`fml_sdupdate.c` 统一落盘 |
+| USB CDC | 目标槽 / 非活动副本 | `fml_bootota.c` / `fml_ota.c` 复用同一套 YMODEM 与校验 |
+| 调试口 | 目标槽 / 副本整包起始 | `flash.ps1`（OpenOCD `program`） |
+
+产品交付只走 **USB + SD**；串口升级保留为调试通道（数据口 USART3，日志口 USART1）。
 
 SD 路径只在 v1.7 起做"只读 FAT32 根目录 8.3 名"（`fml/fml_fat32.c`，不写、不认 LFN/exFAT/子目录），
-找不到文件就回落裸块：包在卡上的位置由 `FML_SD_PKG_LBA` 定，与卡格式无关。
+找不到文件就回落裸块：包在卡上的位置由 `FML_SD_PKG_LBA`（**1024**，即 512 KB 偏移）定，与卡格式无关。
+boot 包在卡上只有一个名字 `BOOT.BIN`：`fml_sd_update_boot()` 先读包头，按 Reset 落在哪个副本决定写哪一份；
+若正好是当前运行的副本，返回 `package targets the running copy`（`FML_SD_ERR_ACTIVE`）。
 
 ## 4. 向量表完整性检查
 
@@ -103,7 +123,7 @@ boot 在跳转前对目标镜像做七项检查（`fml_image_check()` / `fml_ima
 | size 边界 | `0 < size ≤ 区域容量 − 128` | 越界写入 |
 | MSP 合法 | 落在 `0x20000000..0x20020000` | 镜像不是给这颗芯片编的 / 头损坏 |
 | Reset Thumb 位 | 向量表第 2 个字 bit0 = 1 | 跳过去立刻 HardFault |
-| Reset 落点 | 显式范围：app 为本槽 payload 区间；boot 包为运行区 `[0x08000000,0x08010000)` | 跳飞 / 损坏的头让 app 跳回 boot（无限自重启） |
+| Reset 落点 | 显式范围：app 为本槽 payload 区间；boot 包为**目标副本自己的** payload 区间 | 跳飞 / 损坏的头让 app 跳回 boot（无限自重启）；boot 包串槽（两份镜像地址不同，串了必挂） |
 | CRC32 | payload 整段一致 | 传输/存储误码 |
 | 签名 | `sig_alg=1` 且 HMAC 校验通过 | 未签名（-8）/ 被篡改（-9） |
 
@@ -128,16 +148,21 @@ boot 在跳转前对目标镜像做七项检查（`fml_image_check()` / `fml_ima
 
 | 产物 | 生成者 | 烧到哪 |
 | --- | --- | --- |
-| `boot.bin` / `boot.elf` | `boot/scripts/build.ps1` | `0x08000000`（运行区） |
-| `boot_update.bin` | `boot/scripts/pack.ps1 -Target boot` | 不预置烧写：走 `ota-send.ps1 -Target boot` 进暂存区 |
+| `jumper/build/jumper.bin` | `boot/jumper/build.ps1 -Real` | `0x08000000`（S0，跳板） |
+| `boot/build/boot-a.bin` / `boot-b.bin` | `boot/scripts/build.ps1`（`-Slot a\|b\|both`） | 不直接烧：它们是两份副本的 payload |
+| `boot/build/boot_update_a.bin` / `_b.bin` | `boot/scripts/pack.ps1 -Target boot -Slot a\|b` | `0x08004000` / `0x08010000`（整包，含头），或走 `ota-send.ps1 -Target boot -Slot a\|b` |
 | `runtime.bin` | `runtime/scripts/build.ps1`（`-Slot a`，链接在 `0x08020080`） | 作为 payload 打进 A 槽包 |
 | `runtime-b.bin` | `runtime/scripts/build.ps1 -Slot b`（链接在 `0x08080080`） | 作为 payload 打进 B 槽包 |
 | `update.bin` / `update-b.bin` | `boot/scripts/pack.ps1 -Slot a\|b` | `0x08020000` / `0x08080000`（烧进槽），或走 `ota-send.ps1` 串口推送 |
 
-`pack.ps1 -Target boot` 会额外校验包内 Reset 落在 `0x08000000..0x08010000`，
-防止把 app 包当 boot 包打（两者都是"Reset 落在 Flash 内"，只有范围能区分）。
+`pack.ps1 -Target boot -Slot a\|b` 会校验包内 Reset 落在**该副本自己的** payload 区间，
+防止把 app 包当 boot 包打、或把副本 A 的包打进副本 B（两者都是"Reset 落在 Flash 内"，只有区间能区分）。
+
+`flash.ps1 -Mode boot` 已废弃并会直接报错：`boot.bin` 现在链接在 `0x08004080`，
+烧到 `0x08000000` 会整体错位 128 B。要烧副本用 `-Mode boota|bootb`（整包），
+要换布局用 `-Mode migrate`（先写副本 A、再写跳板，**不 mass_erase、不动 app 槽**）。
 
 **不要把 `runtime.bin` 直接烧到 `0x08020000`**：那里缺 128 B 头，boot 校验判为无效，且 payload 未 128 对齐。
-也**不要把 A 槽镜像烧进 B 槽**：两槽基址不同，绝对地址全错，跳过去立刻 HardFault。
+也**不要把 A 槽镜像烧进 B 槽**（同理不要把副本 A 的包写进副本 B）：基址不同，绝对地址全错，跳过去立刻 HardFault。
 
 手工验证的两条路：`pack.ps1 → flash.ps1 -Mode a|b`（调试口预置），或 `ota-send.ps1`（串口 YMODEM，走恢复/升级模式）。
