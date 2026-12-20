@@ -83,7 +83,7 @@ CRC 实现两侧必须一致：`boot/tools/mkupdate.py` 用 Python `zlib.crc32`�
 | 投递 | 落点 | 谁负责写 |
 | --- | --- | --- |
 | 串口 YMODEM | 目标槽 / 暂存区起始 | boot 的 `fml_ota.c`（收一块写一块） |
-| SD 卡 | 卡根目录 `UPDATE.BIN`/`BOOT.BIN`（FAT32）或 LBA 2048 起 → 目标槽 / 暂存区 | 文件模式直接拷包；裸块模式用 `boot/scripts/sdcard.ps1` 写卡；`fml_sdupdate.c` 统一落盘 |
+| SD 卡 | 卡根目录 `RUNTIME.BIN`/`BOOT.BIN`（FAT32）或 LBA 2048 起 → 目标槽 / 暂存区 | 文件模式直接拷包；裸块模式用 `boot/scripts/sdcard.ps1` 写卡；`fml_sdupdate.c` 统一落盘 |
 | 调试口 | 目标槽起始 | `flash.ps1`（OpenOCD `program`） |
 
 SD 路径只在 v1.7 起做"只读 FAT32 根目录 8.3 名"（`fml/fml_fat32.c`，不写、不认 LFN/exFAT/子目录），

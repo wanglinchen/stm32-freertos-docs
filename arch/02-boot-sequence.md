@@ -14,7 +14,7 @@
 | **1.3** | **`fml_bootota_boot_guard()`：boot 自更新闸门**。有 pending 记录且暂存区包有效 → 关中断、调 RAM 拷贝器搬 S4 → S0-S3 → 跳新 boot（**不返回**）；否则正常往下走 | `[boot] boot-ota: pending v5` → `copying 18860 bytes from stage to run area ...` / `stage invalid (<原因>), drop it` | 全灭 |
 | 2 | 进入运行态：蓝灯 1 Hz 翻转，保持 `FML_BOOT_BLINK_MS`(1000 ms) 展示窗口 | `[boot] run` | 蓝 1 Hz 闪 |
 | 2.1 | 展示窗口后 `FML_OTA_TRIGGER_MS`(400 ms) 内等 `Y`（app 升级）或 `B`（boot 升级） | — | — |
-| **2.2** | **KEY1 按住 → SD 卡升级（v1.6）**：`bsl_board_pll48_init()` 开 SDIO 时钟 → 认卡 → 取包（FAT32 根目录 `UPDATE.BIN`，无则回落 LBA 2048 裸块）→ 核包头与 Reset 落点 → 写"非生效槽"（生效槽可跑就写另一个，坏了原地刷）→ 写元数据 → 复位。不按键**不触发**（刻意不做"插卡就刷"） | `[boot] KEY1 held: sd card upgrade` → `[sd] target slot B ...` → `[sd] 16384/25024 B` | 蓝 1 Hz 继续 |
+| **2.2** | **KEY1 按住 → SD 卡升级（v1.6）**：`bsl_board_pll48_init()` 开 SDIO 时钟 → 认卡 → 取包（FAT32 根目录 `RUNTIME.BIN`，无则回落 LBA 2048 裸块）→ 核包头与 Reset 落点 → 写"非生效槽"（生效槽可跑就写另一个，坏了原地刷）→ 写元数据 → 复位。不按键**不触发**（刻意不做"插卡就刷"） | `[boot] KEY1 held: sd card upgrade` → `[sd] target slot B ...` → `[sd] 16384/25024 B` | 蓝 1 Hz 继续 |
 | 3 | `fml_meta_load()`：读 AT24C02 双副本，按 `seq` 选较新且 CRC 正确的一份 | `[boot] meta: slot=A btry=0 seq=7` / `[boot] meta: none ...` | 蓝 1 Hz 继续 |
 | 3.1 | `fml_floor_load()`：读防降级下限（EEPROM 0xC0） | `[boot] floor: v2 (anti-rollback)` / `(unset)` | — |
 | 4 | 两槽各 `fml_image_check()`（含 CRC32 + 验签），通过的打一行版本信息，不通过的打 `invalid` | `[boot] slot A: v3 build=.. size=.. crc=.. sig=ok` / `slot B: invalid` | — |
@@ -118,13 +118,13 @@
 
 1. **串口 YMODEM（app 包）**（`boot/scripts/ota-send.ps1`）：上电 400 ms 内或恢复模式下收到 `Y` → 擦目标槽 → 收**整包**（头 + payload）原样写入 → `fml_image_check_vec()` 整体校验（含验签）→ 元数据切槽 → 软复位。
 2. **串口 YMODEM（boot 包）**：触发字符 `B`（或恢复模式 `bootup`）→ 擦暂存区 S4 → 收整包 → 校验（Reset 必须在运行区）→ 置 pending → 复位 → 下次启动由 `fml_bootota_boot_guard()` 搬运。
-3. **SD 卡离线包**（`boot/scripts/sdcard.ps1` 写卡 + `sdupdate a|b|boot` 或上电按住 KEY1）：卡根目录放 `UPDATE.BIN`（FAT32，只读 8.3 名）或用 `seek=2048` 写裸块；boot 用 SDIO 1 位读，校验与串口路径**完全同一套**（CRC32 + 验签 + floor + Reset 范围）。
+3. **SD 卡离线包**（`boot/scripts/sdcard.ps1` 写卡 + `sdupdate a|b|boot` 或上电按住 KEY1）：卡根目录放 `RUNTIME.BIN`（FAT32，只读 8.3 名）或用 `seek=2048` 写裸块；boot 用 SDIO 1 位读，校验与串口路径**完全同一套**（CRC32 + 验签 + floor + Reset 范围）。
 4. **调试口预置**（`pack.ps1 -Slot a|b` + `flash.ps1 -Mode a|b`）：把"头 + payload"整包写到槽起始，用于产线与调试。boot 自身仍靠 SWD（`flash.ps1 -Mode boot`）。
 5. **恢复模式救砖**：两槽都坏时无需拆机，一根 USB 转串口就能重刷；恢复模式里有命令行（`info` 看两槽校验/`btry`/floor、`floor n` 提下限、`sig` 看验签、`slot a|b` 手动指定、`clear` 清元数据、`sd` 看卡、`sdupdate` 写卡包、`upgrade`/`bootup` 进接收），不必依赖"上电 400 ms 窗口"。
 
 镜像**必须在目标槽基址链接**：A 用 `runtime.bin`（`0x08020080`）、B 用 `runtime-b.bin`（`0x08080080`），不能互换。
 **升级包必须是整包**（头 + payload），裸 bin 与 hdr v1 包都会被拒——签名只能由打包端算。
-**SD 卡只读 FAT32 根目录**：`UPDATE.BIN` / `BOOT.BIN` 拷进根目录即可（8.3 名、大小写不敏感）；FAT16 / exFAT / 长文件名 / 子目录都不认，这类卡要走 `seek=2048` 裸块写法。
+**SD 卡只读 FAT32 根目录**：`RUNTIME.BIN` / `BOOT.BIN` 拷进根目录即可（8.3 名、大小写不敏感）；FAT16 / exFAT / 长文件名 / 子目录都不认，这类卡要走 `seek=2048` 裸块写法。
 
 ## 7. 回滚与"两槽全坏"
 
