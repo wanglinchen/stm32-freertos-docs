@@ -35,7 +35,7 @@ boot/
 ├── bsl/                       板级：寄存器直写，不依赖 ST HAL
 │   ├── bsl_board.c/h          HSI 16 MHz、APB 不分频、GPIO/USART 时钟、SysTick 1 ms；PLL48（只给 SDIO）、KEY1 读取
 │   ├── bsl_led.c/h            蓝/绿/红三灯
-│   ├── bsl_buzzer.c/h         PI11 + Q2 三极管（有源蜂鸣器）；异常态每秒一声、每声 100 ms
+│   ├── bsl_buzzer.c/h         PI11 + Q2 三极管（有源蜂鸣器）；故障态与灯同相，只在灯亮开头 100 ms 响（10% 占空比）
 │   ├── bsl_time.c/h           SysTick 延时与毫秒时基
 │   ├── bsl_uart.c/h           USART1 PA9/PA10 或 USART3 PC10/PC11（`BSL_LOG_UART` 切换），115200 8N1
 │   ├── bsl_flash.c/h          扇区擦除/字编程/回读，擦写前后查 PVD（-3 = 电压不足）；WRP 状态查询（S0-S3 / S0-S3 / S4）

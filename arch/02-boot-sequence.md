@@ -80,9 +80,9 @@
 | boot 运行态 | 1 Hz 闪 | 灭 | 灭 | 静音 |
 | 串口 / SD 升级中 | 常亮 | 灭 | 灭 | 静音 |
 | 即将跳转 | 灭 | 常亮 300 ms | 灭 | 静音 |
-| 恢复模式（两槽皆坏） | 灭 | 灭 | **常亮** | 有源蜂鸣器，每秒 1 声，每声 100 ms |
+| 恢复模式（两槽皆坏） | 灭 | 灭 | **1 Hz 闪** | 有源蜂鸣器，与红闪同相：每周期只在灯亮开头响 100 ms（占空比 10%） |
 | runtime 正常 | 灭 | 1 Hz 闪 | 灭 | 静音 |
-| runtime 异常 | 灭 | 灭 | 1 Hz 闪 | 静音 |
+| runtime 异常 | 灭 | **与红同亮灭（合成黄）** | **与绿同亮灭（合成黄）** | 与黄闪同相：每周期只在灯亮开头响 100 ms |
 
 引脚与极性全部集中在各自的 `bsl/bsl_board.h`（`BSL_LED_*_PORT/PIN`、`BSL_LED_ACTIVE_HIGH`、`BSL_BUZZER_*`），
 引脚取自参考工程 `project/dts/fire_board.dtsi`：一颗 RGB 灯 R=PH10 / G=PH11 / B=PH12，**共阳、低电平点亮**；
@@ -101,7 +101,9 @@
 | `FML_BOOTOTA_PEND_ADDR` / `_SIZE` | 0xD0 / 8 | `boot/fml/fml_bootota.h` | boot 待应用记录 |
 | `FML_IMG_HDR_VER` / `FML_SIGN_REQUIRE` | 2 / 1 | `boot/fml/fml_image.h` | 包格式版本 + 强制验签 |
 | `FML_TRY_MAX` | 3 | `boot/fml/fml_meta.h` | `btry` 回滚阈值 |
-| `BSL_BUZZER_PERIOD_MS` / `_ON_MS` | 1000 / 100 | `boot/bsl/bsl_board.h` | 每秒一声、每声 100 ms |
+| `IND_FAULT_PERIOD_MS` / `IND_FAULT_ON_MS` | 1000 / 500 | `boot/apl/boot_ind.c` | boot 故障红灯节拍（1 Hz、亮 500 ms） |
+| `APP_FAULT_PERIOD_MS` / `APP_FAULT_ON_MS` | 1000 / 500 | `runtime/apl/main/app_main.c` | runtime 故障黄灯节拍 |
+| `BSL_BUZZER_PERIOD_MS` / `_ON_MS` | 1000 / 100 | `boot/bsl/bsl_board.h` | 故障态蜂鸣开/关时长；与灯同相，只在灯亮开头 100 ms 响 |
 | `PKT_BYTE_MS` / `PKT_START_MS` / `PKT_RETRY_MAX` | 3000 / 60000 / 10 | `boot/fml/fml_ota.c` | YMODEM 单字节超时 / 起始等待 / 重发上限 |
 | `BSL_PVD_PLS_2V7` | 5 → 2.7 V | `boot/bsl/bsl_pvd.h` | 擦写闸门阈值（`bsl_pvd_mv()` = 2200 + 100×PLS） |
 | `CLI_LINE_MAX` | 48 | `boot/apl/boot_cli.c` | 恢复模式命令行行长上限 |

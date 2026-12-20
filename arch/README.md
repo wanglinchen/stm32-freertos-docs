@@ -27,7 +27,7 @@ bootloader 永远在 `0x08000000` 原地执行（v1.5 起支持"先收包到 S4�
 | 底层依赖 | 自写寄存器头 `stm32f4_regs.h`，不用 ST HAL | ST HAL + CMSIS（`hal/`）+ FreeRTOS 内核（`osl/vendor`） |
 | 分层 | `apl → fml → bsl`（无 `osl`） | `apl → fml → bsl`；`osl`、`hal` 是**公共底座**，任何层都可调用 |
 | 职责 | 选槽/校验/接收/跳转，不带业务 | 业务主体 + 调度器；启动成功后清 `btry` |
-| 出问题时的表现 | 两槽皆坏 → 红灯常亮 + 每秒一声（恢复模式） | 红灯 1 Hz 闪 |
+| 出问题时的表现 | 两槽皆坏 → 红灯 1 Hz 闪 + 同频蜂鸣（恢复模式） | 黄灯（R+G）1 Hz 闪 + 同频蜂鸣 |
 
 四条贯穿全系统的硬约束：
 
@@ -62,7 +62,7 @@ bootloader 永远在 `0x08000000` 原地执行（v1.5 起支持"先收包到 S4�
 | runtime 调度 | 业务跑在 `osl` 提供的 FreeRTOS 任务上 | 已实现：`osl_init()` → `bsl_ota_mark_boot_ok()` → 建 `led`/`hb` 两个任务 → `osl_start()`；`FLASH 24416 B`（A 槽 5.32% / B 槽 4.66%） |
 | runtime 底层 | 走 `hal/` 的 ST HAL 封装 | 已实现：`bsl_board_init()` + `bsl_led`/`bsl_uart`/`bsl_i2c`/`bsl_ota`/`bsl_panic`，不再引用 `hal_time.h` / `hal_uart.h` |
 | 构建框架 | `make` + Kconfig（`scripts/build/build.py update` 生成各层 Kconfig/Makefile） | 已实现：`toolchain.make`、`scripts/build/build.py`、根 `Kconfig`/`Makefile` 齐备；A/B 槽用 `-Slot a\|b` 切换 |
-| 红灯 / 蜂鸣 | boot 异常红灯常亮 + 1 s 一声（每声 100 ms）；runtime 异常红灯 1 Hz | 已实现（REQ-LED-001 v1.6）：`boot/bsl/bsl_buzzer.c`、RGB 三通道宏（PH10/11/12）、runtime 故障灯语 |
+| 红灯 / 黄灯 / 蜂鸣 | boot 异常红灯 1 Hz 闪 + 同频蜂鸣；runtime 异常黄灯（R+G）1 Hz 闪 + 同频蜂鸣 | 已实现（`led-indicator.md` v1.7，上板采样通过）：`boot/apl/boot_ind.c`、`runtime/apl/main/app_main.c`、RGB 三通道宏（PH10/11/12）、`BSL_BUZZER_ON_MS` 10% 占空比 |
 | boot 掉电 / 崩溃现场 | 擦写中低压中止；崩溃现场跨复位可查 | 已实现（boot v1.4）：`bsl_pvd`（2.7 V 闸门，`-3` 中止）、`fml_panic` + `runtime/bsl/bsl_panic`（EEPROM 0xE0，32 B），`boot/tools/check_parity.py` 守两侧布局 |
 | boot 现场交互 | 恢复模式下可查询与干预 | 已实现：`apl/boot_cli.c` 命令行（`info`/`slot`/`floor`/`sig`/`bootup`/`bootinfo`/`clear`/`panic`/`sd`/`sdupdate`/`upgrade`/`reboot`） |
 | 防降级 / 签名 / boot 自更新 | 旧版不许跑；镜像必须验签；boot 能串口升级 | 已实现（boot v1.5）：`fml_floor`（EEPROM 0xC0）、`fml_sign` + `fml_sha256`（HMAC-SHA256，hdr v2）、`fml_bootota`（S4 暂存 + `.ramfunc` RAM 搬运）；均**未上板** |
