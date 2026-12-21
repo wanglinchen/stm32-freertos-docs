@@ -36,9 +36,9 @@ CCM 64 KB 不用：它挂在 D 总线上，DMA 访问不到，当前没有需要
 
 | 链接脚本 | ORIGIN | LENGTH |
 | --- | --- | --- |
-| `boot/jumper/stm32f429_jumper.ld` | `0x08000000` | `16K` |
-| `boot/project/stm32f429_boot.ld`（副本 A） | `0x08004080` | `48K - 128` |
-| `boot/project/stm32f429_boot_b.ld`（副本 B） | `0x08010080` | `64K - 128` |
+| `boot/project/stm32f429.ld`（`-Slot s0`，跳板） | `0x08000000` | `16K` |
+| `boot/project/stm32f429.ld`（副本 A） | `0x08004080` | `48K - 128` |
+| `boot/project/stm32f429.ld`（副本 B） | `0x08010080` | `64K - 128` |
 | `runtime/project/stm32f429_runtime.ld`（`-Slot a`） | `0x08020080` | `0x6FF80`（384 KB − 128 B） |
 | `runtime/project/stm32f429_runtime.ld`（`-Slot b`） | `0x08080080` | `0x7FF80`（512 KB − 128 B） |
 
