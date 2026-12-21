@@ -108,7 +108,7 @@ CM4F 端口在上下文切换时按 FPU 状态出栈，所以**整个镜像**必
 | 项 | 结果 |
 | --- | --- |
 | 逐文件编译（`osl` 2 个 + 内核 8 个 + `hal_log.c`） | 0 error / 0 warning |
-| 链接（启动文件 + `system_stm32f4xx.c` + `stm32f429_runtime.ld`） | 成功 |
+| 链接（启动文件 + `system_stm32f4xx.c` + `hal/chip/linker/stm32f429igx_flash.ld`） | 成功 |
 | 尺寸 | `.text` 12 068 B / `.data` 12 B / `.bss` 35 748 B |
 | 向量表 | `g_pfnVectors` = `__rom_start` = `0x08020080` |
 

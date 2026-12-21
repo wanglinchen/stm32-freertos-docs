@@ -39,8 +39,11 @@ CCM 64 KB 不用：它挂在 D 总线上，DMA 访问不到，当前没有需要
 | `boot/hal/stm32f429.ld`（`-Slot s0`，跳板） | `0x08000000` | `16K` |
 | `boot/hal/stm32f429.ld`（副本 A） | `0x08004080` | `48K - 128` |
 | `boot/hal/stm32f429.ld`（副本 B） | `0x08010080` | `64K - 128` |
-| `runtime/project/stm32f429_runtime.ld`（`-Slot a`） | `0x08020080` | `0x6FF80`（384 KB − 128 B） |
-| `runtime/project/stm32f429_runtime.ld`（`-Slot b`） | `0x08080080` | `0x7FF80`（512 KB − 128 B） |
+| `runtime/hal/chip/linker/stm32f429igx_flash.ld`（`make SLOT=a`） | `0x08020080` | `0x5FF80`（384 KB − 128 B） |
+| `runtime/hal/chip/linker/stm32f429igx_flash.ld`（`make SLOT=b`） | `0x08080080` | `0x7FF80`（512 KB − 128 B） |
+
+runtime 只有这一份链接脚本：ROM 基址/长度不用 `ORIGIN()` 写死，由 Makefile 按槽位以
+`--defsym=__slot_origin/__slot_len` 传入（ld 里 `DEFINED()` 兜底 `a` 槽），改分区只改一处。
 
 **两份 boot 镜像的内容不同**：向量表、字面池、函数指针全是绝对地址，
 链接基址差 `0xC000` 就不可能共用一份 bin。`build.ps1` 默认把源码按两个基址各链一遍，
@@ -137,7 +140,7 @@ boot 在跳转前对目标镜像做七项检查（`fml_image_check()` / `fml_ima
 | 时刻 | 谁写 | 值 |
 | --- | --- | --- |
 | 跳转前 | `boot/fml/fml_jump.c` | `SCB_VTOR = payload`（A 槽 `0x08020080`，B 槽 `0x08080080`） |
-| runtime 启动 | `hal/chip/startup/src/system_stm32f4xx.c` 的 `SystemInit` | `SCB->VTOR = __rom_start`，`__rom_start` 由 `runtime/project/stm32f429_runtime.ld` 定义为 `ORIGIN(FLASH)` |
+| runtime 启动 | `hal/chip/startup/src/system_stm32f4xx.c` 的 `SystemInit` | `SCB->VTOR = __rom_start`，`__rom_start` 由 `runtime/hal/chip/linker/stm32f429igx_flash.ld` 定义为 `ORIGIN(FLASH)`（即 `--defsym` 传入的 `__slot_origin`） |
 
 第二处是必需的：runtime 如果单独烧写（不经 boot 跳转）或被调试器直接复位到 app 区，复位值 `VTOR = 0x08000000`
 会把中断导到 boot 的向量表；`SystemInit` 这一行让它自己纠正自己。
