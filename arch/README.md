@@ -72,5 +72,5 @@ bootloader 永远在 `0x08000000` 原地执行（v1.5 起支持"先收包到 S4�
 ## 维护约定
 
 - 图源是 `assets/arch-overview.svg`，PNG 由 Edge headless 渲染（深色底 `#0d1117`），改图先改 SVG 再导出，别直接改 PNG。
-- 分区地址、时序常量的**唯一真相**在代码里（`boot/fml/fml_image.h`、`boot/project/stm32f429.ld`、`runtime/project/stm32f429_runtime.ld`、各 `*_MS` 宏）；文档与代码冲突时以代码为准，并回来改文档。
+- 分区地址、时序常量的**唯一真相**在代码里（`boot/fml/fml_image.h`、`boot/hal/stm32f429.ld`、`runtime/project/stm32f429_runtime.ld`、各 `*_MS` 宏）；文档与代码冲突时以代码为准，并回来改文档。
 - 需求编号（`R-LED-xx`、`AC-xx`）只引用不复制，避免两处漂移。

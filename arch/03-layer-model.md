@@ -57,7 +57,8 @@ boot/
 │   ├── fml_sign_key.h         密钥唯一来源 `k_fml_sign_key[32]`（打包脚本也读它）
 │   ├── fml_panic.c/h          EEPROM 0xE0 的 32 B 崩溃记录（kind/pc/lr/cfsr/hfsr + CRC16）
 │   └── fml_jump.c/h           关中断/停 SysTick/清 NVIC/设 VTOR/msr msp+bx
-└── project/                   链接脚本（64 K 运行区 + `.ramfunc`）+ 启动文件（拷贝 `.ramfunc`）
+├── hal/                       链接脚本 stm32f429.ld（副本 A/B 与 S0 共用，地址由 --defsym 传）+ 启动文件
+└── project/                   只剩手工 Makefile（备用构建，只出副本 A）
 ```
 
 boot 刻意不用 ST HAL、不配 PLL：它必须在任何东西出问题时都能跑起来，依赖越少越好。
